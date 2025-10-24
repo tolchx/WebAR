@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebAR Interactive 3D Viewer</title>
+    
+    <!-- A-Frame and AR.js CDN -->
+    <script src="https://aframe.io/releases/1.4.0/aframe.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/AR-js-org/AR.js@3.4.5/aframe/build/aframe-ar.js"></script>
+    
+    <style>
+        body {
+            margin: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+        }
+
+        /* Control Panel Styles */
+        #controlPanel {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            width: 320px;
+            max-height: 80vh;
+            background: rgba(0, 0, 0, 0.85);
+            color: white;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            z-index: 1000;
+            overflow-y: auto;
+            transform: translateX(100%);
+            transition: transform 0.3s ease;
+        }
+
+        #controlPanel.visible {
+            transform: translateX(0);
+        }
+
+        #toggleButton {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            width: 50px;
+            height: 50px;
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            border: none;
+            border-radius: 50%;
+            font-size: 20px;
+            cursor: pointer;
+            z-index: 1001;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.3s ease;
+        }
+
+        #toggleButton:hover {
+            background: rgba(0, 0, 0, 0.9);
+        }
+
+        .control-group {
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .control-group:last-child {
+            border-bottom: none;
+        }
+
+        .control-group h3 {
+            margin: 0 0 10px 0;
+            font-size: 16px;
+            color: #4CAF50;
+        }
+
+        .control-item {
+            margin-bottom: 12px;
+        }
+
+        .control-item label {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 12px;
+            color: #ccc;
+        }
+
+        .slider-container {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        input[type="range"] {
+            flex: 1;
+            height: 4px;
+            background: #333;
+            border-radius: 2px;
+            outline: none;
+            -webkit-appearance: none;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 16px;
+            height: 16px;
+            background: #4CAF50;
+            border-radius: 50%;
+            cursor: pointer;
+        }
+
+        input[type="range"]::-moz-range-thumb {
+            width: 16px;
+            height: 16px;
+            background: #4CAF50;
+            border-radius: 50%;
+            cursor: pointer;
+            border: none;
+        }
+
+        .value-display {
+            min-width: 40px;
+            text-align: right;
+            font-size: 11px;
+            color: #aaa;
+        }
+
+        input[type="file"] {
+            width: 100%;
+            padding: 8px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 6px;
+            color: white;
+            font-size: 12px;
+        }
+
+        button {
+            width: 100%;
+            padding: 10px;
+            background: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            margin-bottom: 8px;
+            transition: background 0.3s ease;
+        }
+
+        button:hover {
+            background: #45a049;
+        }
+
+        button:disabled {
+            background: #666;
+            cursor: not-allowed;
+        }
+
+        select {
+            width: 100%;
+            padding: 8px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 6px;
+            color: white;
+            font-size: 12px;
+        }
+
+        select option {
+            background: #333;
+            color: white;
+        }
+
+        .status-indicator {
+            padding: 8px;
+            border-radius: 6px;
+            font-size: 12px;
+            text-align: center;
+            margin-bottom: 10px;
+        }
+
+        .status-success {
+            background: rgba(76, 175, 80, 0.2);
+            color: #4CAF50;
+            border: 1px solid rgba(76, 175, 80, 0.3);
+        }
+
+        .status-error {
+            background: rgba(244, 67, 54, 0.2);
+            color: #f44336;
+            border: 1px solid rgba(244, 67, 54, 0.3);
+        }
+
+        /* Mobile optimizations */
+        @media (max-width: 768px) {
+            #controlPanel {
+                width: calc(100vw - 40px);
+                right: 20px;
+                max-height: 70vh;
+            }
+            
+            #toggleButton {
+                right: 30px;
+                top: 30px;
+            }
+        }
+
+        /* Loading indicator */
+        .loading {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            border-top-color: #4CAF50;
+            animation: spin 1s ease-in-out infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <!-- Toggle Button -->
+    <button id="toggleButton" onclick="toggleControlPanel()">⚙️</button>
+
+    <!-- Control Panel -->
+    <div id="controlPanel">
+        <div class="control-group">
+            <h3>📱 WebAR Controller</h3>
+            <div id="statusIndicator" class="status-indicator status-success">
+                Ready - Point camera at Hiro marker
+            </div>
+        </div>
+
+        <div class="control-group">
+            <h3>📦 3D Model</h3>
+            <div class="control-item">
+                <label>Upload GLTF/OBJ Model:</label>
+                <input type="file" id="modelUpload" accept=".gltf,.glb,.obj" onchange="handleModelUpload(event)">
+            </div>
+            <button onclick="resetToDefault()">Reset to Default Cube</button>
+        </div>
+
+        <div class="control-group">
+            <h3>📏 Transform</h3>
+            <div class="control-item">
+                <label>Scale:</label>
+                <div class="slider-container">
+                    <input type="range" id="scaleSlider" min="0.1" max="3" step="0.1" value="1" oninput="updateScale(this.value)">
+                    <span class="value-display" id="scaleValue">1.0</span>
+                </div>
+            </div>
+            <div class="control-item">
+                <label>Position X:</label>
+                <div class="slider-container">
+                    <input type="range" id="posXSlider" min="-2" max="2" step="0.1" value="0" oninput="updatePosition()">
+                    <span class="value-display" id="posXValue">0.0</span>
+                </div>
+            </div>
+            <div class="control-item">
+                <label>Position Y:</label>
+                <div class="slider-container">
+                    <input type="range" id="posYSlider" min="-2" max="2" step="0.1" value="0" oninput="updatePosition()">
+                    <span class="value-display" id="posYValue">0.0</span>
+                </div>
+            </div>
+            <div class="control-item">
+                <label>Position Z:</label>
+                <div class="slider-container">
+                    <input type="range" id="posZSlider" min="-2" max="2" step="0.1" value="0" oninput="updatePosition()">
+                    <span class="value-display" id="posZValue">0.0</span>
+                </div>
+            </div>
+            <div class="control-item">
+                <label>Rotation Y:</label>
+                <div class="slider-container">
+                    <input type="range" id="rotYSlider" min="0" max="360" step="10" value="0" oninput="updateRotation()">
+                    <span class="value-display" id="rotYValue">0°</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <h3>🎬 Animations</h3>
+            <button id="rotateToggle" onclick="toggleRotation()">Start Rotation</button>
+            <button id="pulseToggle" onclick="togglePulse()">Start Pulse</button>
+            <button onclick="stopAllAnimations()">Stop All</button>
+        </div>
+
+        <div class="control-group">
+            <h3>🔊 Audio</h3>
+            <div class="control-item">
+                <label>Upload Audio (MP3/WAV):</label>
+                <input type="file" id="audioUpload" accept=".mp3,.wav,.ogg" onchange="handleAudioUpload(event)">
+            </div>
+            <button id="audioToggle" onclick="toggleAudio()" disabled>Play Audio</button>
+            <div class="control-item">
+                <label>Volume:</label>
+                <div class="slider-container">
+                    <input type="range" id="volumeSlider" min="0" max="1" step="0.1" value="0.5" oninput="updateVolume(this.value)">
+                    <span class="value-display" id="volumeValue">50%</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <h3>🎯 AR Marker</h3>
+            <div class="control-item">
+                <label>Select Marker:</label>
+                <select id="markerSelect" onchange="switchMarker(this.value)">
+                    <option value="hiro">Hiro (Default)</option>
+                    <option value="kanji">Kanji</option>
+                    <option value="pattern">Custom Pattern</option>
+                </select>
+            </div>
+            <div class="control-item">
+                <small style="color: #aaa;">Note: Marker switching requires page reload</small>
+            </div>
+        </div>
+    </div>
+
+    <!-- A-Frame AR Scene -->
+    <a-scene
+        embedded
+        arjs="sourceType: webcam; debugUIEnabled: false; detectionMode: mono_and_matrix; matrixCodeType: 3x3;"
+        vr-mode-ui="enabled: false"
+        renderer="logarithmicDepthBuffer: true; colorManagement: true; sortObjects: true;"
+        loading-screen="enabled: false"
+        device-orientation-permission-ui="enabled: false">
+        
+        <!-- Assets -->
+        <a-assets>
+            <!-- Default audio -->
+            <audio id="defaultAudio" src="https://www.soundjay.com/misc/sounds/bell-ringing-05.wav" preload="auto"></audio>
+        </a-assets>
+
+        <!-- AR Marker -->
+        <a-marker
+            id="mainMarker"
+            preset="hiro"
+            raycaster="objects: .clickable"
+            emitevents="true"
+            cursor="fuse: false; rayOrigin: mouse;">
+            
+            <!-- Default animated cube -->
+            <a-box
+                id="mainObject"
+                position="0 0.5 0"
+                material="color: red; metalness: 0.2; roughness: 0.8;"
+                animation__bounce="property: position; to: 0 1 0; dur: 1000; easing: easeInOutQuad; loop: true; dir: alternate"
+                class="clickable">
+            </a-box>
+
+            <!-- Lighting -->
+            <a-light type="ambient" color="#404040" intensity="0.4"></a-light>
+            <a-light type="directional" position="1 1 1" color="#ffffff" intensity="0.8"></a-light>
+        </a-marker>
+
+        <!-- Camera -->
+        <a-entity camera></a-entity>
+    </a-scene>
+
+    <script>
+        // Global variables
+        let currentObject = null;
+        let audioElement = null;
+        let isRotating = false;
+        let isPulsing = false;
+        let rotationAnimation = null;
+        let pulseAnimation = null;
+        let uploadedModelUrl = null;
+        let uploadedAudioUrl = null;
+
+        // Initialize the application
+        document.addEventListener('DOMContentLoaded', function() {
+            currentObject = document.getElementById('mainObject');
+            setupEventListeners();
+            updateStatusIndicator('Ready - Point camera at Hiro marker', 'success');
+        });
+
+        // Setup event listeners
+        function setupEventListeners() {
+            // Marker detection events
+            const marker = document.getElementById('mainMarker');
+            marker.addEventListener('markerFound', function() {
+                updateStatusIndicator('Marker detected! AR active', 'success');
+            });
+            
+            marker.addEventListener('markerLost', function() {
+                updateStatusIndicator('Marker lost - searching...', 'error');
+            });
+
+            // Prevent default touch behaviors for better mobile experience
+            document.addEventListener('touchstart', function(e) {
+                if (e.target.closest('#controlPanel')) {
+                    e.stopPropagation();
+                }
+            }, { passive: false });
+        }
+
+        // Control panel toggle
+        function toggleControlPanel() {
+            const panel = document.getElementById('controlPanel');
+            panel.classList.toggle('visible');
+        }
+
+        // Model upload handler
+        function handleModelUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            // Clean up previous model URL
+            if (uploadedModelUrl) {
+                URL.revokeObjectURL(uploadedModelUrl);
+            }
+
+            const fileExtension = file.name.split('.').pop().toLowerCase();
+            
+            if (!['gltf', 'glb', 'obj'].includes(fileExtension)) {
+                updateStatusIndicator('Unsupported file format. Use GLTF, GLB, or OBJ', 'error');
+                return;
+            }
+
+            updateStatusIndicator('Loading model...', 'success');
+            
+            // Create object URL for the uploaded file
+            uploadedModelUrl = URL.createObjectURL(file);
+            
+            // Remove current object
+            if (currentObject) {
+                currentObject.parentNode.removeChild(currentObject);
+            }
+
+            // Create new model entity
+            const modelEntity = document.createElement('a-entity');
+            modelEntity.id = 'mainObject';
+            modelEntity.className = 'clickable';
+            
+            if (fileExtension === 'obj') {
+                modelEntity.setAttribute('obj-model', `obj: ${uploadedModelUrl}`);
+            } else {
+                modelEntity.setAttribute('gltf-model', uploadedModelUrl);
+            }
+            
+            modelEntity.setAttribute('position', '0 0 0');
+            modelEntity.setAttribute('scale', '1 1 1');
+            modelEntity.setAttribute('rotation', '0 0 0');
+
+            // Add to marker
+            document.getElementById('mainMarker').appendChild(modelEntity);
+            currentObject = modelEntity;
+
+            // Wait for model to load
+            modelEntity.addEventListener('model-loaded', function() {
+                updateStatusIndicator('Model loaded successfully!', 'success');
+            });
+
+            modelEntity.addEventListener('model-error', function() {
+                updateStatusIndicator('Error loading model', 'error');
+                resetToDefault();
+            });
+        }
+
+        // Reset to default cube
+        function resetToDefault() {
+            stopAllAnimations();
+            
+            if (currentObject) {
+                currentObject.parentNode.removeChild(currentObject);
+            }
+
+            // Clean up uploaded model URL
+            if (uploadedModelUrl) {
+                URL.revokeObjectURL(uploadedModelUrl);
+                uploadedModelUrl = null;
+            }
+
+            // Create default cube
+            const cube = document.createElement('a-box');
+            cube.id = 'mainObject';
+            cube.className = 'clickable';
+            cube.setAttribute('position', '0 0.5 0');
+            cube.setAttribute('material', 'color: red; metalness: 0.2; roughness: 0.8;');
+            cube.setAttribute('animation__bounce', 'property: position; to: 0 1 0; dur: 1000; easing: easeInOutQuad; loop: true; dir: alternate');
+
+            document.getElementById('mainMarker').appendChild(cube);
+            currentObject = cube;
+
+            // Reset sliders
+            resetSliders();
+            updateStatusIndicator('Reset to default cube', 'success');
+        }
+
+        // Reset all sliders to default values
+        function resetSliders() {
+            document.getElementById('scaleSlider').value = 1;
+            document.getElementById('posXSlider').value = 0;
+            document.getElementById('posYSlider').value = 0;
+            document.getElementById('posZSlider').value = 0;
+            document.getElementById('rotYSlider').value = 0;
+            
+            updateScale(1);
+            updatePosition();
+            updateRotation();
+        }
+
+        // Transform controls
+        function updateScale(value) {
+            if (currentObject) {
+                currentObject.setAttribute('scale', `${value} ${value} ${value}`);
+            }
+            document.getElementById('scaleValue').textContent = parseFloat(value).toFixed(1);
+        }
+
+        function updatePosition() {
+            if (!currentObject) return;
+            
+            const x = document.getElementById('posXSlider').value;
+            const y = document.getElementById('posYSlider').value;
+            const z = document.getElementById('posZSlider').value;
+            
+            currentObject.setAttribute('position', `${x} ${y} ${z}`);
+            
+            document.getElementById('posXValue').textContent = parseFloat(x).toFixed(1);
+            document.getElementById('posYValue').textContent = parseFloat(y).toFixed(1);
+            document.getElementById('posZValue').textContent = parseFloat(z).toFixed(1);
+        }
+
+        function updateRotation() {
+            if (!currentObject) return;
+            
+            const y = document.getElementById('rotYSlider').value;
+            currentObject.setAttribute('rotation', `0 ${y} 0`);
+            document.getElementById('rotYValue').textContent = y + '°';
+        }
+
+        // Animation controls
+        function toggleRotation() {
+            if (!currentObject) return;
+            
+            const button = document.getElementById('rotateToggle');
+            
+            if (isRotating) {
+                currentObject.removeAttribute('animation__rotate');
+                button.textContent = 'Start Rotation';
+                isRotating = false;
+            } else {
+                currentObject.setAttribute('animation__rotate', 'property: rotation; to: 0 360 0; dur: 3000; easing: linear; loop: true');
+                button.textContent = 'Stop Rotation';
+                isRotating = true;
+            }
+        }
+
+        function togglePulse() {
+            if (!currentObject) return;
+            
+            const button = document.getElementById('pulseToggle');
+            
+            if (isPulsing) {
+                currentObject.removeAttribute('animation__pulse');
+                button.textContent = 'Start Pulse';
+                isPulsing = false;
+            } else {
+                const currentScale = document.getElementById('scaleSlider').value;
+                const pulseScale = parseFloat(currentScale) * 1.2;
+                currentObject.setAttribute('animation__pulse', `property: scale; to: ${pulseScale} ${pulseScale} ${pulseScale}; dur: 1000; easing: easeInOutQuad; loop: true; dir: alternate`);
+                button.textContent = 'Stop Pulse';
+                isPulsing = true;
+            }
+        }
+
+        function stopAllAnimations() {
+            if (!currentObject) return;
+            
+            currentObject.removeAttribute('animation__rotate');
+            currentObject.removeAttribute('animation__pulse');
+            currentObject.removeAttribute('animation__bounce');
+            
+            document.getElementById('rotateToggle').textContent = 'Start Rotation';
+            document.getElementById('pulseToggle').textContent = 'Start Pulse';
+            
+            isRotating = false;
+            isPulsing = false;
+        }
+
+        // Audio controls
+        function handleAudioUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            // Clean up previous audio URL
+            if (uploadedAudioUrl) {
+                URL.revokeObjectURL(uploadedAudioUrl);
+            }
+
+            const fileExtension = file.name.split('.').pop().toLowerCase();
+            
+            if (!['mp3', 'wav', 'ogg'].includes(fileExtension)) {
+                updateStatusIndicator('Unsupported audio format. Use MP3, WAV, or OGG', 'error');
+                return;
+            }
+
+            uploadedAudioUrl = URL.createObjectURL(file);
+            
+            // Create new audio element
+            if (audioElement) {
+                audioElement.pause();
+            }
+            
+            audioElement = new Audio(uploadedAudioUrl);
+            audioElement.loop = true;
+            audioElement.volume = document.getElementById('volumeSlider').value;
+            
+            document.getElementById('audioToggle').disabled = false;
+            updateStatusIndicator('Audio loaded successfully!', 'success');
+        }
+
+        function toggleAudio() {
+            if (!audioElement) {
+                // Use default audio
+                audioElement = document.getElementById('defaultAudio');
+                audioElement.loop = true;
+                audioElement.volume = document.getElementById('volumeSlider').value;
+            }
+
+            const button = document.getElementById('audioToggle');
+            
+            if (audioElement.paused) {
+                audioElement.play().then(() => {
+                    button.textContent = 'Pause Audio';
+                }).catch(e => {
+                    updateStatusIndicator('Error playing audio', 'error');
+                });
+            } else {
+                audioElement.pause();
+                button.textContent = 'Play Audio';
+            }
+        }
+
+        function updateVolume(value) {
+            if (audioElement) {
+                audioElement.volume = value;
+            }
+            document.getElementById('volumeValue').textContent = Math.round(value * 100) + '%';
+        }
+
+        // Marker switching
+        function switchMarker(markerType) {
+            updateStatusIndicator('Marker switching requires page reload', 'error');
+            
+            setTimeout(() => {
+                const marker = document.getElementById('mainMarker');
+                marker.setAttribute('preset', markerType);
+                location.reload();
+            }, 2000);
+        }
+
+        // Status indicator
+        function updateStatusIndicator(message, type) {
+            const indicator = document.getElementById('statusIndicator');
+            indicator.textContent = message;
+            indicator.className = `status-indicator status-${type}`;
+        }
+
+        // Cleanup on page unload
+        window.addEventListener('beforeunload', function() {
+            if (uploadedModelUrl) {
+                URL.revokeObjectURL(uploadedModelUrl);
+            }
+            if (uploadedAudioUrl) {
+                URL.revokeObjectURL(uploadedAudioUrl);
+            }
+            if (audioElement && !audioElement.paused) {
+                audioElement.pause();
+            }
+        });
+
+        // Mobile optimization: Hide control panel when AR is active
+        let lastMarkerTime = 0;
+        document.getElementById('mainMarker').addEventListener('markerFound', function() {
+            lastMarkerTime = Date.now();
+            // Auto-hide control panel on mobile when marker is found
+            if (window.innerWidth <= 768) {
+                setTimeout(() => {
+                    if (Date.now() - lastMarkerTime >= 2000) { // Hide after 2 seconds if marker still visible
+                        document.getElementById('controlPanel').classList.remove('visible');
+                    }
+                }, 2000);
+            }
+        });
+    </script>
+</body>
+</html>
